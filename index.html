@@ -79,6 +79,13 @@ main{padding-block:14px 120px}
 .mhead{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 2px;cursor:pointer;text-align:left;color:inherit;flex-wrap:wrap;gap:2px 10px;margin-bottom:8px}
 .mhead .chev{display:inline-block;width:1.1em;color:var(--buoy)}
 .mhead .msum{flex-basis:100%;font-family:var(--body);text-transform:none;letter-spacing:0;font-size:13px;padding-left:1.4em}
+.mdet{border-bottom:1px solid var(--line)}
+.mdet summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:8px 2px}
+.mdet summary::-webkit-details-marker{display:none}
+.mdet summary .chev::before{content:'▸';display:inline-block;width:1.1em;color:var(--buoy)}
+.mdet[open] summary .chev::before{content:'▾'}
+.mdet summary .sub{font-size:13px;color:var(--muted)}
+.mdet .bars{margin:2px 0 12px}
 .month span{color:var(--muted);font-size:15px;font-weight:600}
 .list{display:flex;flex-direction:column;gap:8px}
 .card{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;text-align:left;width:100%}
@@ -479,7 +486,7 @@ function renderSync(){
   el.innerHTML=`<span class="dot ${cls}"></span><span>${esc(txt)}</span>`;
 }
 /* ---------- Google Drive sync ---------- */
-const APP_VERSION=28;
+const APP_VERSION=29;
 /* display settings for large monitors: stored per device */
 const DISP=Object.assign({w:'normal',fs:100},lsGet('edz.display',{}));
 function applyDisplay(){const r=document.documentElement;r.dataset.width=DISP.w;r.style.setProperty('--fs',DISP.fs/100);document.body.style.zoom=DISP.fs===100?'':String(DISP.fs/100)}
@@ -745,6 +752,7 @@ function savePlan(){const p=S.pe;const id=p.id||uid();const base=p.id&&S.session
 /* ---------- log ---------- */
 /* collapsible months: remembered per device; current month and months with planned days start open */
 const MOPEN=lsGet('edz.months.open',{});
+const SOPEN=lsGet('edz.sum.months.open',{});
 function monthOpen(k,arr){if(S.filter!=='all')return true;if(k in MOPEN)return !!MOPEN[k];return k===todayStr().slice(0,7)||arr.some(s=>s.status==='terv')||k===S._fallbackMonth}
 function renderLog(){
   const y=curSeason();const all=seasonSessions(y);
@@ -1011,6 +1019,13 @@ function renderSum(){
       `<div class="bar"><span class="nm">${esc(k)}</span><span class="tr"><i style="width:${pct(n,wn)}%"></i></span><span class="vv"><b>${pct(n,wn)}%</b> · ${n} futam</span></div>`).join('')+`</div>`}}
   h+=`<h3 class="sec-h">Részvétel versenyzőnként</h3><p class="bar-note">A ${attDays.length} lezárt nap közül, ahol rögzítetted a résztvevőket.</p><div class="bars">`+(arr.length?arr.map(([n,v])=>
     `<div class="bar"><span class="nm">${esc(n)}</span><span class="tr"><i style="width:${pct(v.n,attDays.length)}%"></i></span><span class="vv"><b>${pct(v.n,attDays.length)}%</b> · ${v.n}/${attDays.length} nap · ${hm(v.m)}</span></div>`).join(''):'<p>Nincs rögzített résztvevő.</p>')+`</div>`;
+  {const ms={};attDays.forEach(s=>{const k=s.date.slice(0,7);(ms[k]=ms[k]||[]).push(s)});const ks=Object.keys(ms).sort();
+   if(ks.length)h+=`<h3 class="sec-h">Részvétel havonta</h3><p class="bar-note">Hónaponként a lezárt napokból, ahol rögzítetted a résztvevőket.</p>`+ks.map(k=>{const ds=ms[k];const nv=ds.filter(isV).length,ne=ds.length-nv;
+     const a={};ds.forEach(s=>{const v=isV(s);(s.athletes||[]).forEach(n=>{a[n]=a[n]||{e:0,v:0,m:0};a[n][v?'v':'e']++;a[n].m+=minsOf(s)})});
+     const rows=Object.entries(a).sort((x,y)=>(y[1].e+y[1].v)-(x[1].e+x[1].v)||x[0].localeCompare(y[0],'hu'));
+     const parts=[ne?`${ne} edzés`:'',nv?`${nv} verseny`:''].filter(Boolean).join(', ');
+     return `<details class="mdet" data-sm="${k}"${SOPEN[k]?' open':''}><summary><span class="chev" aria-hidden="true"></span><b>${MONTHS[Number(k.slice(5))-1].replace(/^./,c=>c.toUpperCase())}</b><span class="sub">${ds.length} nap (${parts}) · ${rows.length} versenyző</span></summary><div class="bars">`+rows.map(([n,v])=>{const t=v.e+v.v;
+       return `<div class="bar"><span class="nm">${esc(n)}</span><span class="tr"><i style="width:${pct(t,ds.length)}%"></i></span><span class="vv"><b>${pct(t,ds.length)}%</b> · ${[ne?`${v.e}/${ne} edzés`:'',nv?`${v.v}/${nv} verseny`:''].filter(Boolean).join(' · ')} · ${hm(v.m)}</span></div>`}).join('')+`</div></details>`}).join('')}
   const trDays=done.filter(s=>!isV(s)&&(s.focus||[]).length);
   const fc={};trDays.forEach(s=>[...new Set(s.focus)].forEach(f=>{fc[f]=(fc[f]||0)+1}));
   const fa=Object.entries(fc).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'hu'));
@@ -1558,6 +1573,7 @@ async function importBackup(files){
 }
 
 /* ---------- events ---------- */
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.sm){SOPEN[d.dataset.sm]=d.open;lsSet('edz.sum.months.open',SOPEN)}},true);
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.tab){S.tab=ds.tab;render();window.scrollTo(0,0);if((ds.tab==='rep'||ds.tab==='ev')&&DRIVE.on&&navigator.onLine)syncNow(true);return}
