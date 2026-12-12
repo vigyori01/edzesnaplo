@@ -339,7 +339,7 @@ const DEF={locations:[],groups:['ILCA'],types:['Edzés','Verseny'],races:[],athl
   dirs:['É','ÉK','K','DK','D','DNY','NY','ÉNY'],hours:[0,1,2,3,4,5,6,7,8],mins:[0,15,30,45],heatsN:[0,1,2,3,4,5,6,7,8],classes:['ILCA 4','ILCA 6','ILCA 7'],intl:['IGEN','EGYENLŐRE NEM','NEM'],waveH:['lapos','20–50 cm','50 cm–1 m','1–2 m','2 m+'],waveT:['lapos','rövid','hosszú','kevert'],motivN:[1,2,3,4,5,6,7,8,9,10],hidden:{},seasons:[]};
 const LISTKEY={loc:'locations',group:'groups',type:'types',race:'races',ath:'athletes',focus:'focus',
   w1kts:'kts',w2kts:'kts',w1dir:'dirs',w2dir:'dirs',h:'hours',m:'mins',
-  ploc:'locations',pgroup:'groups',ptype:'types',heats:'heatsN',evcls:'classes',evintl:'intl',evmot:'motivN',repath:'athletes',wh:'waveH',wt:'waveT',rkts:'kts',rdir:'dirs',rwh:'waveH',rwt:'waveT',peloc:'locations',pegroup:'groups',petype:'types',peath:'athletes',peblock:'focus'};
+  ploc:'locations',pgroup:'groups',ptype:'types',heats:'heatsN',evcls:'classes',evintl:'intl',evmot:'motivN',repath:'athletes',wh:'waveH',wt:'waveT',rkts:'kts',rdir:'dirs',rwh:'waveH',rwt:'waveT',peloc:'locations',pegroup:'groups',petype:'types',perace:'races',peath:'athletes',peblock:'focus'};
 const NUMLISTS=['kts','hours','mins','heatsN','motivN'];
 const MONTHS=['január','február','március','április','május','június','július','augusztus','szeptember','október','november','december'];
 const WD=['V','H','K','Sze','Cs','P','Szo'];
@@ -498,7 +498,7 @@ function renderSync(){
   el.innerHTML=`<span class="dot ${cls}"></span><span>${esc(txt)}</span>`;
 }
 /* ---------- Google Drive sync ---------- */
-const APP_VERSION=30;
+const APP_VERSION=31;
 /* display settings for large monitors: stored per device */
 const DISP=Object.assign({w:'normal',fs:100},lsGet('edz.display',{}));
 function applyDisplay(){const r=document.documentElement;r.dataset.width=DISP.w;r.style.setProperty('--fs',DISP.fs/100);document.body.style.zoom=DISP.fs===100?'':String(DISP.fs/100)}
@@ -675,8 +675,9 @@ function planCard(s){const p=s.plan||{};const d=pd(s.date);
   return `<div class="card ${s.status==='terv'?'terv':''} ${s.date===todayStr()?'today':''} pcard">
     <div class="c-date"><b>${d.getDate()}</b><span>${WD[d.getDay()]}</span></div>
     <div class="c-main"><div class="c-top">${s.type?`<span class="pill ${isVer(s)?'verseny':''}">${esc(s.type)}</span>`:''}<span>${esc([s.loc,s.group].filter(Boolean).join(' · '))}</span><span class="c-num">${esc(MONTHS[d.getMonth()].slice(0,3))}.</span></div>
+      ${s.race?`<div class="c-race">${esc(s.race)}</div>`:''}${s.note?`<div class="c-focus">${esc(s.note)}</div>`:''}
       ${p.goal?`<div class="c-race" style="color:var(--ink)">${esc(p.goal)}</div>`:''}
-      ${(p.blocks||[]).length?`<div class="c-focus">${esc(p.blocks.map(b=>b.name+(b.min?` ${b.min}'`:'')).join(' · '))}</div>`:'<div class="c-focus">Még nincs blokk a tervben.</div>'}
+      ${isVer(s)&&!(p.blocks||[]).length?'':(p.blocks||[]).length?`<div class="c-focus">${esc(p.blocks.map(b=>b.name+(b.min?` ${b.min}'`:'')).join(' · '))}</div>`:'<div class="c-focus">Még nincs blokk a tervben.</div>'}
       ${(s.athletes||[]).length?`<div class="c-ath">${s.athletes.length} fő tervezve</div>`:''}
       <div class="row2" style="margin-top:6px">${s.status==='terv'&&s.date<=todayStr()?`<button class="chip on" data-precord="${esc(s.id)}">Rögzítés a naplóba</button>`:''}<button class="chip" data-pbrief="${esc(s.id)}">Megbeszélés</button><button class="chip" data-pedit="${esc(s.id)}">Terv szerkesztése</button></div></div>
     <div class="c-time">${planMins(p)?hm(planMins(p)):''}${planMins(p)?'<small>terv</small>':''}</div></div>`}
@@ -687,6 +688,10 @@ function renderPlans(){
   const next=all.filter(s=>s.date>today).sort((a,b)=>a.date.localeCompare(b.date));
   let h=`<div class="panel"><h2 class="rep-title">Edzéstervek</h2><p>Itt tervezed meg előre az edzésnapokat: helyszín, résztvevők, cél és a gyakorlatok sorrendje percre. Az edzés után a „Rögzítés a naplóba” gombbal a terv adatai előre kitöltve kerülnek a napi adatlapra, csak a valóságot kell hozzáigazítanod.</p>
     <div class="row2"><button class="btn" data-pnew="1">+ Új edzésterv</button><label class="btn sec" for="cal-import" style="cursor:pointer">Naptár importálása (.xlsx)</label><input type="file" id="cal-import" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>`+calPanel();
+  {const vs=Object.values(S.sessions).filter(s=>isVer(s)&&s.date>=today).sort((a,b)=>a.date.localeCompare(b.date));const regs=[];
+   for(const s of vs){const L=regs[regs.length-1];if(L&&L.race===(s.race||'')&&(pd(s.date)-pd(L.days[L.days.length-1]))/864e5<=1)L.days.push(s.date);else regs.push({race:s.race||'',loc:s.loc||'',days:[s.date]})}
+   if(regs.length){const dr=r=>{const a=pd(r.days[0]),b=pd(r.days[r.days.length-1]);return a.getMonth()===b.getMonth()?(r.days.length>1?`${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}.`:`${MONTHS[a.getMonth()]} ${a.getDate()}.`):`${MONTHS[a.getMonth()]} ${a.getDate()}. – ${MONTHS[b.getMonth()]} ${b.getDate()}.`};
+     h+=`<details class="mdet regs" data-sm="regs"${SOPEN.regs===false?'':' open'}><summary><span class="chev" aria-hidden="true"></span><b>Versenynaptár</b><span class="sub">${regs.length} közelgő verseny</span></summary><div class="cal-list">${regs.map(r=>`<div class="cal-row"><span class="cd">${dr(r)}</span><span class="cn"><b>${esc(r.race||'Verseny')}</b>${r.loc&&r.loc!==r.race?` · ${esc(r.loc)}`:''}</span><span class="ct">${r.days.length} nap</span></div>`).join('')}</div></details>`}}
   h+=`<h3 class="sec-h">Rögzítésre vár <span class="sub">(${due.length})</span></h3>`+(due.length?`<div class="list">${due.map(planCard).join('')}</div>`:`<div class="empty">Nincs lezáratlan tervezett nap.</div>`);
   h+=`<h3 class="sec-h">Következő napok <span class="sub">(${next.length})</span></h3>`+(next.length?`<div class="list">${next.map(planCard).join('')}</div>`:`<div class="empty">Még nincs előre tervezett nap. Koppints a „+ Új edzésterv” gombra.</div>`);
   $('#main').innerHTML=h;
@@ -695,17 +700,17 @@ function openPlanEditor(id){
   let s=id&&S.sessions[id]?clone(S.sessions[id]):null;
   const last=Object.values(S.sessions).filter(x=>x.status!=='terv').sort((a,b)=>a.date.localeCompare(b.date)).pop();
   const lastPlan=Object.values(S.sessions).filter(x=>x.plan).sort((a,b)=>a.date.localeCompare(b.date)).pop();
-  S.pe=s?{id,date:s.date,loc:s.loc||'',group:s.group||'',type:s.type||'Edzés',athletes:(s.athletes||[]).slice(),goal:s.plan?.goal||'',blocks:clone(s.plan?.blocks||[]),note:s.plan?.note||'',status:s.status,_adding:null,_confirm:false,_anim:true}
-    :{id:null,date:todayStr(1),loc:last?.loc||'',group:last?.group||'',type:'Edzés',athletes:(lastPlan?.athletes||last?.athletes||[]).slice(),goal:'',blocks:[],note:'',status:'terv',_adding:null,_confirm:false,_anim:true};
+  S.pe=s?{id,date:s.date,loc:s.loc||'',group:s.group||'',type:s.type||'Edzés',race:s.race||'',athletes:(s.athletes||[]).slice(),goal:s.plan?.goal||'',blocks:clone(s.plan?.blocks||[]),note:s.plan?.note||'',status:s.status,_adding:null,_confirm:false,_anim:true}
+    :{id:null,date:todayStr(1),loc:last?.loc||'',group:last?.group||'',type:'Edzés',race:'',athletes:(lastPlan?.athletes||last?.athletes||[]).slice(),goal:'',blocks:[],note:'',status:'terv',_adding:null,_confirm:false,_anim:true};
   renderPlanEditor();
 }
 /* ---------- briefing: the plan on one big screen, one exercise per line ---------- */
 let briefWake=null,briefPlan=null;
 function sessionPlan(id){const s=S.sessions[id];if(!s)return null;const pl=s.plan||{};
-  return {date:s.date,loc:s.loc||'',group:s.group||'',type:s.type||'',athletes:(s.athletes||[]).slice(),goal:pl.goal||'',blocks:clone(pl.blocks||[]),note:pl.note||''}}
+  return {date:s.date,loc:s.loc||'',group:s.group||'',type:s.type||'',race:s.race||'',athletes:(s.athletes||[]).slice(),goal:pl.goal||'',blocks:clone(pl.blocks||[]),note:pl.note||''}}
 function openBriefing(p){briefPlan=p;const el=document.getElementById('brief');const tot=planMins(p);
   el.innerHTML=`<div class="br-in">
-    <div class="br-top"><div><div class="br-date">${esc(fmtDate(p.date))}</div><div class="br-place">${esc([p.loc,p.group,p.type&&p.type!=='Edzés'?p.type:''].filter(Boolean).join(' · '))}</div></div>
+    <div class="br-top"><div><div class="br-date">${esc(fmtDate(p.date))}</div><div class="br-place">${esc([p.race,p.loc,p.group,p.type&&p.type!=='Edzés'&&!p.race?p.type:''].filter(Boolean).join(' · '))}</div></div>
       <button type="button" class="ico br-x" data-brclose="1" aria-label="Bezárás">✕</button></div>
     ${p.goal?`<div class="br-goal">${esc(p.goal)}</div>`:''}
     <div class="br-h">A vízen</div>
@@ -719,7 +724,7 @@ function openBriefing(p){briefPlan=p;const el=document.getElementById('brief');c
   el.hidden=false;el.scrollTop=0;
   try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{briefWake=l}).catch(()=>{})}catch(e){}}
 function closeBriefing(){const el=document.getElementById('brief');el.hidden=true;el.innerHTML='';briefPlan=null;try{if(briefWake){briefWake.release();briefWake=null}}catch(e){}}
-function planText(p){const d=fmtDate(p.date);let t=`${d} – ${[p.loc,p.group].filter(Boolean).join(', ')}${p.type&&p.type!=='Edzés'?' ('+p.type+')':''}`;
+function planText(p){const d=fmtDate(p.date);let t=`${d} – ${[p.race,p.loc,p.group].filter(Boolean).join(', ')}${p.type&&p.type!=='Edzés'&&!p.race?' ('+p.type+')':''}`;
   if(p.goal)t+=`\nCél: ${p.goal}`;if(p.blocks.length)t+='\n'+p.blocks.map((b,i)=>`${i+1}. ${b.name}${b.min?` – ${b.min} perc`:''}${b.note?` (${b.note})`:''}`).join('\n');
   if(planMins(p))t+=`\nÖsszesen: ${hmLong(planMins(p))}`;if(p.note)t+=`\n${p.note}`;if(p.athletes.length)t+=`\nRésztvevők: ${p.athletes.join(', ')}`;return t}
 function renderPlanEditor(){
@@ -736,6 +741,7 @@ function renderPlanEditor(){
     <div class="fld"><div class="lbl">Helyszín</div>${chips('pe','peloc',list('locations'),v=>v===p.loc,{ph:'pl. BFYC'})}</div>
     <div class="fld"><div class="lbl">Csoport</div>${chips('pe','pegroup',list('groups'),v=>v===p.group,{ph:'pl. Optimist'})}</div>
     <div class="fld"><div class="lbl">Típus</div>${chips('pe','petype',list('types'),v=>v===p.type,{ph:'pl. Tábor'})}</div>
+    ${/^verseny/i.test(p.type||'')?`<div class="fld"><div class="lbl">Verseny</div>${chips('pe','perace',list('races'),v=>v===p.race,{ph:'pl. Balaton Kupa'})}</div>`:''}
     <div class="fld"><div class="lbl">Tervezett résztvevők <span class="hint">${p.athletes.length} fő</span></div>
       <div class="row2"><button type="button" class="chip ghost" data-peall="1">Mindenki</button><button type="button" class="chip ghost" data-penone="1">Senki</button></div>
       ${chips('pe','peath',list('athletes'),v=>p.athletes.includes(v),{ph:'Vezetéknév Keresztnév'})}</div>
@@ -758,7 +764,7 @@ function renderPlanEditor(){
 }
 function savePlan(){const p=S.pe;const id=p.id||uid();const base=p.id&&S.sessions[p.id]?clone(S.sessions[p.id]):{race:'',focus:[],w1:null,w2:null,h:null,m:null,note:'',created:Date.now()};
   const plan={goal:p.goal.trim(),blocks:p.blocks.map(b=>({name:b.name,min:Number(b.min)||0,note:(b.note||'').trim()})),note:p.note.trim()};
-  const d={...base,date:p.date,loc:p.loc,group:p.group,type:p.type,athletes:p.athletes.slice(),plan,status:base.status||'terv'};
+  const d={...base,date:p.date,loc:p.loc,group:p.group,type:p.type,race:/^verseny/i.test(p.type||'')?(p.race||''):'',athletes:p.athletes.slice(),plan,status:base.status||'terv'};
   if(!p.id)d.status='terv';putSession(id,d);S.pe=null;$('#sheet').innerHTML='';render();toast('Terv mentve')}
 
 /* ---------- log ---------- */
@@ -939,7 +945,7 @@ function handleChip(ctx,key,raw){
     case 'pgroup':t.group=t.group===v?'':v;break;
     case 'ptype':t.type=t.type===v?'':v;break;
     case 'wh':case 'wt':t[key]=t[key]===v?'':v;break;
-    case 'peloc':t.loc=t.loc===v?'':v;break;case 'pegroup':t.group=t.group===v?'':v;break;case 'petype':t.type=t.type===v?'':v;break;
+    case 'peloc':t.loc=t.loc===v?'':v;break;case 'pegroup':t.group=t.group===v?'':v;break;case 'petype':t.type=t.type===v?'':v;break;case 'perace':t.race=t.race===v?'':v;break;
     case 'peath':t.athletes=t.athletes.includes(v)?t.athletes.filter(x=>x!==v):[...t.athletes,v];break;
     case 'peblock':t.blocks.push({name:v,min:20,note:''});break;
     case 'pedate':t.date=raw;break;
@@ -983,7 +989,7 @@ function selectAdded(ctx,key,vals){
     else if(key==='h'||key==='m'||key==='heats')t[key]=v;
     else if(['rkts','rdir','rwh','rwt'].includes(key)&&t._rOpen!=null){if(key==='rkts'||key==='rdir')handleChip(ctx,key,String(v));else{t.races[t._rOpen][key==='rwh'?'wh':'wt']=v;racePropagate(t,t._rOpen)}}
     else if(key==='wh'||key==='wt')t[key]=v;
-    else if(key==='peloc')t.loc=v;else if(key==='pegroup')t.group=v;else if(key==='petype')t.type=v;
+    else if(key==='peloc')t.loc=v;else if(key==='pegroup')t.group=v;else if(key==='petype')t.type=v;else if(key==='perace')t.race=v;
     else if(key==='peath'){if(!t.athletes.includes(v))t.athletes.push(v)}else if(key==='peblock')t.blocks.push({name:v,min:20,note:''});
     else if(key==='repath'){const r=getRep(S.repGroup,S.repMonth);if(!r.extra.includes(v))r.extra.push(v);r.skip=r.skip.filter(x=>x!==v);saveCache()}
     else if(key==='evcls'){evTouch(curEval()).cls=v;saveCache()} else if(key==='evintl'){evTouch(curEval()).intl=v;saveCache()} else if(key==='evmot'){evTouch(curEval()).motiv=String(v);saveCache()}
@@ -1173,7 +1179,8 @@ async function importCalendarFile(file){
 function applyCalendar(){const c=S._cal;if(!c)return;let n=0;const grp=list('groups').length===1?list('groups')[0]:'';const have=new Set(Object.values(S.sessions).map(s=>s.date));
   for(const e of c.ev){if(e.race&&!list('races').includes(e.race))addOption('race',e.race);if(e.loc&&!list('locations').includes(e.loc))addOption('loc',e.loc);
     for(const d of e.days){if(have.has(d))continue;have.add(d);putSession(uid()+n,{date:d,status:'terv',loc:e.loc,group:grp,type:e.type,race:e.race,athletes:[],focus:[],w1:null,w2:null,h:null,m:null,note:e.note,created:Date.now()+n});n++}}
-  S._cal=null;saveCache();toast(`${n} tervezett nap létrehozva a ${c.year} naptárból`);renderPlans();window.scrollTo(0,0)}
+  if(n){S.season=c.year;lsSet(LS_SEASON,S.season)}
+  S._cal=null;saveCache();toast(`${n} tervezett nap létrehozva a ${c.year} naptárból`);render();window.scrollTo(0,0)}
 function calPanel(){const c=S._cal;if(!c)return '';const nNew=c.ev.reduce((a,e)=>a+e.fresh.length,0),nAll=c.ev.reduce((a,e)=>a+e.days.length,0);
   const dr=e=>{const a=pd(e.days[0]),b=pd(e.days[e.days.length-1]);return a.getMonth()===b.getMonth()?(e.days.length>1?`${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}.`:`${MONTHS[a.getMonth()]} ${a.getDate()}.`):`${MONTHS[a.getMonth()]} ${a.getDate()}. – ${MONTHS[b.getMonth()]} ${b.getDate()}.`};
   return `<div class="panel cal-imp"><h2 class="rep-title">${c.year} naptár importálása</h2><p class="sub">${esc(c.file)} · ${c.ev.length} esemény, ${nAll} nap${nAll>nNew?` · ${nAll-nNew} napon már van bejegyzés, azokat kihagyom`:''}</p>
