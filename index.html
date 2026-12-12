@@ -88,6 +88,10 @@ main{padding-block:14px 120px}
 .cal-list{display:flex;flex-direction:column;margin:10px 0 14px;border-top:1px solid var(--line)}
 .cal-row{display:grid;grid-template-columns:9.5em minmax(0,1fr) auto;gap:4px 10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
 .cal-row.off{opacity:.45}
+.cal-row.del .cn b{text-decoration:line-through;color:var(--muted)}
+.cal-sum{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.cal-sum .cs{font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;border:1px solid var(--line)}
+.cal-sum .cs.add{color:#1d7a46;border-color:#1d7a4655}.cal-sum .cs.chg{color:var(--water)}.cal-sum .cs.del{color:#b4401f;border-color:#b4401f55}
 .cal-row .cd{color:var(--muted)}.cal-row .ct{color:var(--muted);font-size:13px;white-space:nowrap}
 .cal-row .tag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 6px;color:var(--muted)}
 @media (max-width:560px){.cal-row{grid-template-columns:minmax(0,1fr) auto}.cal-row .cd{grid-column:1 / -1;font-size:13px}}
@@ -498,7 +502,7 @@ function renderSync(){
   el.innerHTML=`<span class="dot ${cls}"></span><span>${esc(txt)}</span>`;
 }
 /* ---------- Google Drive sync ---------- */
-const APP_VERSION=31;
+const APP_VERSION=32;
 /* display settings for large monitors: stored per device */
 const DISP=Object.assign({w:'normal',fs:100},lsGet('edz.display',{}));
 function applyDisplay(){const r=document.documentElement;r.dataset.width=DISP.w;r.style.setProperty('--fs',DISP.fs/100);document.body.style.zoom=DISP.fs===100?'':String(DISP.fs/100)}
@@ -687,7 +691,7 @@ function renderPlans(){
   const due=all.filter(s=>s.status==='terv'&&s.date<=today).sort((a,b)=>b.date.localeCompare(a.date));
   const next=all.filter(s=>s.date>today).sort((a,b)=>a.date.localeCompare(b.date));
   let h=`<div class="panel"><h2 class="rep-title">Edzéstervek</h2><p>Itt tervezed meg előre az edzésnapokat: helyszín, résztvevők, cél és a gyakorlatok sorrendje percre. Az edzés után a „Rögzítés a naplóba” gombbal a terv adatai előre kitöltve kerülnek a napi adatlapra, csak a valóságot kell hozzáigazítanod.</p>
-    <div class="row2"><button class="btn" data-pnew="1">+ Új edzésterv</button><label class="btn sec" for="cal-import" style="cursor:pointer">Naptár importálása (.xlsx)</label><input type="file" id="cal-import" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>`+calPanel();
+    <div class="row2"><button class="btn" data-pnew="1">+ Új edzésterv</button><label class="btn sec" for="cal-import" style="cursor:pointer">Naptár frissítése (.xlsx)</label><input type="file" id="cal-import" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>`+calPanel();
   {const vs=Object.values(S.sessions).filter(s=>isVer(s)&&s.date>=today).sort((a,b)=>a.date.localeCompare(b.date));const regs=[];
    for(const s of vs){const L=regs[regs.length-1];if(L&&L.race===(s.race||'')&&(pd(s.date)-pd(L.days[L.days.length-1]))/864e5<=1)L.days.push(s.date);else regs.push({race:s.race||'',loc:s.loc||'',days:[s.date]})}
    if(regs.length){const dr=r=>{const a=pd(r.days[0]),b=pd(r.days[r.days.length-1]);return a.getMonth()===b.getMonth()?(r.days.length>1?`${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}.`:`${MONTHS[a.getMonth()]} ${a.getDate()}.`):`${MONTHS[a.getMonth()]} ${a.getDate()}. – ${MONTHS[b.getMonth()]} ${b.getDate()}.`};
@@ -1171,21 +1175,49 @@ function calPlan(ev){const isTr=/edz[eé]s|t[aá]bor/i.test(ev.name);const plain
   const race=isTr?'':(calMatch('races',ev.name)||title);
   const locHit=calMatch('locations',ev.name);const loc=locHit||(ev.intl?calTitle(ev.name.split(' ')[0]):'');
   return {type:isTr?'Edzés':'Verseny',race,loc,note:isTr&&!plainTr?title:'',title:plainTr?'Edzés':title}}
+/* calendar update: only days after today change; recorded days and days with a written plan are never removed */
+function calHasPlan(s){const pl=s.plan||{};return !!((pl.blocks||[]).length||String(pl.goal||'').trim()||String(pl.note||'').trim()||(s.athletes||[]).length)}
+function calDiff(c){const today=todayStr();const byDate={};
+  for(const [id,s] of Object.entries(S.sessions))(byDate[s.date]=byDate[s.date]||[]).push([id,s]);
+  const want={};c.ev.forEach((e,k)=>e.days.forEach(d=>{if(d>today)want[d]={...e,k}}));
+  const add=[],chg=[],same=[],del=[],keep=[];
+  for(const [d,e] of Object.entries(want)){const ex=byDate[d]||[];
+    if(ex.some(([,s])=>s.status!=='terv')){same.push(d);continue}
+    if(!ex.length){add.push(d);continue}
+    const [id,s]=ex[0];const loc=e.loc||s.loc||'';const note=e.note||(s.calNote!=null&&s.note===s.calNote?'':s.note||'');
+    if((s.type||'')!==e.type||(s.race||'')!==e.race||(s.loc||'')!==loc||(s.note||'')!==note)chg.push({d,id,loc,note,old:s.race||s.note||s.type||''});else same.push(d)}
+  for(const [d,ex] of Object.entries(byDate)){if(d<=today||Number(d.slice(0,4))!==c.year||want[d])continue;
+    for(const [id,s] of ex){if(s.status!=='terv')continue;const t=s.race||s.note||s.type||'Tervezett nap';(calHasPlan(s)?keep:del).push({d,id,t})}}
+  return {want,add,chg,same,del:del.sort((a,b)=>a.d.localeCompare(b.d)),keep:keep.sort((a,b)=>a.d.localeCompare(b.d))}}
 async function importCalendarFile(file){
   try{const y=Number((file.name.match(/20\d\d/)||[])[0])||new Date().getFullYear()+1;
-    const ev=parseCalendar(await readCalendarXlsx(file),y);const have=new Set(Object.values(S.sessions).map(s=>s.date));
-    S._cal={year:y,file:file.name,ev:ev.map(e=>({...e,...calPlan(e),fresh:e.days.filter(d=>!have.has(d))}))};renderPlans();window.scrollTo(0,0)}
+    const ev=parseCalendar(await readCalendarXlsx(file),y);
+    S._cal={year:y,file:file.name,ev:ev.map(e=>({...e,...calPlan(e)}))};renderPlans();window.scrollTo(0,0)}
   catch(e){toast(e.message||'A naptár beolvasása nem sikerült')}}
-function applyCalendar(){const c=S._cal;if(!c)return;let n=0;const grp=list('groups').length===1?list('groups')[0]:'';const have=new Set(Object.values(S.sessions).map(s=>s.date));
-  for(const e of c.ev){if(e.race&&!list('races').includes(e.race))addOption('race',e.race);if(e.loc&&!list('locations').includes(e.loc))addOption('loc',e.loc);
-    for(const d of e.days){if(have.has(d))continue;have.add(d);putSession(uid()+n,{date:d,status:'terv',loc:e.loc,group:grp,type:e.type,race:e.race,athletes:[],focus:[],w1:null,w2:null,h:null,m:null,note:e.note,created:Date.now()+n});n++}}
-  if(n){S.season=c.year;lsSet(LS_SEASON,S.season)}
-  S._cal=null;saveCache();toast(`${n} tervezett nap létrehozva a ${c.year} naptárból`);render();window.scrollTo(0,0)}
-function calPanel(){const c=S._cal;if(!c)return '';const nNew=c.ev.reduce((a,e)=>a+e.fresh.length,0),nAll=c.ev.reduce((a,e)=>a+e.days.length,0);
-  const dr=e=>{const a=pd(e.days[0]),b=pd(e.days[e.days.length-1]);return a.getMonth()===b.getMonth()?(e.days.length>1?`${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}.`:`${MONTHS[a.getMonth()]} ${a.getDate()}.`):`${MONTHS[a.getMonth()]} ${a.getDate()}. – ${MONTHS[b.getMonth()]} ${b.getDate()}.`};
-  return `<div class="panel cal-imp"><h2 class="rep-title">${c.year} naptár importálása</h2><p class="sub">${esc(c.file)} · ${c.ev.length} esemény, ${nAll} nap${nAll>nNew?` · ${nAll-nNew} napon már van bejegyzés, azokat kihagyom`:''}</p>
-    <div class="cal-list">${c.ev.map(e=>`<div class="cal-row${e.fresh.length?'':' off'}"><span class="cd">${dr(e)}</span><span class="cn"><b>${esc(e.type==='Verseny'?e.race:e.title)}</b>${e.loc&&e.loc!==(e.type==='Verseny'?e.race:e.title)?` · ${esc(e.loc)}`:''}${e.intl?' <span class="tag">nemzetközi</span>':''}</span><span class="ct">${e.type==='Verseny'?'Verseny':'Edzés'} · ${e.fresh.length===e.days.length?e.days.length:e.fresh.length+'/'+e.days.length} nap</span></div>`).join('')}</div>
-    <div class="row2"><button class="btn" data-calok="1" ${nNew?'':'disabled'}>${nNew} tervezett nap létrehozása</button><button class="btn sec" data-calx="1">Mégse</button></div></div>`}
+function applyCalendar(){const c=S._cal;if(!c)return;const D=calDiff(c);const grp=list('groups').length===1?list('groups')[0]:'';let n=0;
+  for(const e of c.ev){const used=e.days.some(d=>D.add.includes(d)||D.chg.some(x=>x.d===d));if(!used)continue;
+    if(e.race&&!list('races').includes(e.race))addOption('race',e.race);if(e.loc&&!list('locations').includes(e.loc))addOption('loc',e.loc)}
+  for(const d of D.add){const e=D.want[d];putSession(uid()+n,{date:d,status:'terv',loc:e.loc,group:grp,type:e.type,race:e.race,athletes:[],focus:[],w1:null,w2:null,h:null,m:null,note:e.note,calNote:e.note,created:Date.now()+n});n++}
+  for(const x of D.chg){const e=D.want[x.d];const s=clone(S.sessions[x.id]);Object.assign(s,{type:e.type,race:e.race,loc:x.loc,note:x.note,calNote:e.note});putSession(x.id,s)}
+  for(const x of D.del)delSession(x.id);
+  if(D.add.length)  {S.season=c.year;lsSet(LS_SEASON,S.season)}
+  S._cal=null;saveCache();toast(`Naptár frissítve: ${D.add.length} új, ${D.chg.length} módosult, ${D.del.length} törölve`);render();window.scrollTo(0,0)}
+function calRange(days){const a=pd(days[0]),b=pd(days[days.length-1]);return a.getMonth()===b.getMonth()?(days.length>1?`${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}.`:`${MONTHS[a.getMonth()]} ${a.getDate()}.`):`${MONTHS[a.getMonth()]} ${a.getDate()}. – ${MONTHS[b.getMonth()]} ${b.getDate()}.`}
+function calGroups(items){const out=[];for(const x of items){const L=out[out.length-1];if(L&&L.t===x.t&&(pd(x.d)-pd(L.days[L.days.length-1]))/864e5<=1)L.days.push(x.d);else out.push({t:x.t,days:[x.d]})}return out}
+function calPanel(){const c=S._cal;if(!c)return '';const D=calDiff(c);const today=todayStr();
+  const chgD=new Set(D.chg.map(x=>x.d)),addD=new Set(D.add);
+  const rows=c.ev.map(e=>{const fut=e.days.filter(d=>d>today);const na=fut.filter(d=>addD.has(d)).length,nc=fut.filter(d=>chgD.has(d)).length;
+    const st=!fut.length?'múlt – nem változik':na&&na===e.days.length?'új':[na?`${na} új`:'',nc?`${nc} módosul`:''].filter(Boolean).join(', ')||'változatlan';
+    const lbl=e.type==='Verseny'?e.race:e.title;
+    return `<div class="cal-row${na||nc?'':' off'}"><span class="cd">${calRange(e.days)}</span><span class="cn"><b>${esc(lbl)}</b>${e.loc&&e.loc!==lbl?` · ${esc(e.loc)}`:''}${e.intl?' <span class="tag">nemzetközi</span>':''}</span><span class="ct">${e.days.length} nap · ${st}</span></div>`}).join('');
+  const grp=(items,cls,suffix)=>calGroups(items).map(g=>`<div class="cal-row ${cls}"><span class="cd">${calRange(g.days)}</span><span class="cn"><b>${esc(g.t)}</b></span><span class="ct">${g.days.length} nap${suffix}</span></div>`).join('');
+  const nAny=D.add.length+D.chg.length+D.del.length;
+  return `<div class="panel cal-imp"><h2 class="rep-title">Naptár frissítése – ${c.year}</h2><p class="sub">${esc(c.file)} · Csak a holnaptól kezdődő napok változnak; a lezárt napokhoz és a múlthoz nem nyúlok.</p>
+    <div class="cal-sum"><span class="cs add">+${D.add.length} új</span><span class="cs chg">${D.chg.length} módosul</span><span class="cs del">−${D.del.length} törlődik</span></div>
+    <div class="cal-list">${rows}</div>
+    ${D.del.length?`<h3 class="sec-h" style="margin-top:6px">Törlődik <span class="sub">– már nincs az új naptárban</span></h3><div class="cal-list">${grp(D.del,'del','')}</div>`:''}
+    ${D.keep.length?`<h3 class="sec-h" style="margin-top:6px">Megmarad <span class="sub">– nincs az új naptárban, de már van benne terv</span></h3><div class="cal-list">${grp(D.keep,'','')}</div>`:''}
+    <div class="row2"><button class="btn" data-calok="1" ${nAny?'':'disabled'}>${nAny?'Frissítés':'Nincs változás'}</button><button class="btn sec" data-calx="1">Mégse</button></div></div>`}
 function normName(x){return String(x).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean)}
 function matchAthlete(name){const all=list('athletes');if(all.includes(name))return name;const t=normName(name);
   let hit=all.find(a=>normName(a).join(' ')===t.join(' '));if(hit)return hit;
